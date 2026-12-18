@@ -21,6 +21,9 @@
       --wrong: #ff9aab;
       --wrong-bg: #4a2336;
       --shadow: 0 24px 80px #0005;
+      --progress-start: #a785ff;
+      --progress-end: #ef80b5;
+      --progress-border: #8995bd;
     }
 
     @media (prefers-color-scheme: light) {
@@ -39,6 +42,9 @@
         --wrong: #a41f3d;
         --wrong-bg: #ffe6eb;
         --shadow: 0 24px 80px #29205a20;
+        --progress-start: #6942c6;
+        --progress-end: #b02472;
+        --progress-border: #77718d;
       }
     }
 
@@ -121,14 +127,14 @@
       width: 100%;
       height: .65rem;
       overflow: hidden;
-      border: 0;
+      border: 1px solid var(--progress-border);
       border-radius: 999px;
       background: var(--surface);
       appearance: none;
     }
     progress::-webkit-progress-bar { border-radius: 999px; background: var(--surface); }
-    progress::-webkit-progress-value { border-radius: 999px; background: linear-gradient(90deg, #a785ff, #ef80b5); transition: width .3s ease; }
-    progress::-moz-progress-bar { border-radius: 999px; background: linear-gradient(90deg, #a785ff, #ef80b5); }
+    progress::-webkit-progress-value { border-radius: 999px; background: linear-gradient(90deg, var(--progress-start), var(--progress-end)); transition: width .3s ease; }
+    progress::-moz-progress-bar { border-radius: 999px; background: linear-gradient(90deg, var(--progress-start), var(--progress-end)); }
     .question-number { margin: 0; color: var(--accent); font-size: .85rem; font-weight: 800; }
     h2 { margin: .5rem 0 1.25rem; font-size: clamp(1.35rem, 4vw, 1.8rem); }
     .answers { display: grid; gap: .7rem; }
