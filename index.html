@@ -192,6 +192,88 @@
     .result h2 { margin-bottom: .5rem; font-size: clamp(2rem, 6vw, 2.75rem); }
     .result-score { color: var(--accent); font-size: 1.25rem; font-weight: 800; }
     .result p { margin: .5rem 0; }
+    .mission-report {
+      margin-top: 1.5rem;
+      padding: 1rem;
+      border: 1px solid var(--border);
+      border-radius: .85rem;
+      background: var(--surface);
+      text-align: left;
+    }
+    .mission-report h3 { margin: 0 0 .75rem; }
+    .mission-report dl { margin: 0; }
+    .mission-report dt { color: var(--muted); font-size: .85rem; }
+    .mission-report dd { margin: 0 0 .6rem; overflow-wrap: anywhere; }
+    .mission-report .hint { margin-top: .75rem; }
+    .mission-report .action { margin-top: .75rem; }
+    .action:disabled { cursor: wait; opacity: .7; }
+    .copy-status { min-height: 1.5em; font-size: .85rem; }
+    .manual-copy label { display: block; font-weight: 700; }
+    .manual-copy textarea {
+      width: 100%;
+      margin-top: .4rem;
+      padding: .6rem;
+      border: 1px solid var(--border);
+      border-radius: .5rem;
+      color: var(--text);
+      background: var(--card);
+      font: inherit;
+      resize: vertical;
+    }
+    .manual-copy textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+    .answer-review {
+      margin-top: 1.75rem;
+      text-align: left;
+    }
+    .answer-review h3 {
+      margin: 0 0 .75rem;
+      text-align: center;
+      font-size: 1.2rem;
+    }
+    .review-list {
+      display: grid;
+      gap: .65rem;
+      padding: 0;
+      margin: 0;
+      list-style: none;
+    }
+    .review-item {
+      border: 1px solid var(--border);
+      border-radius: .85rem;
+      background: var(--surface);
+      overflow: hidden;
+    }
+    .review-item.correct {
+      border-color: var(--correct);
+    }
+    .review-item.incorrect {
+      border-color: var(--wrong);
+    }
+    .review-item summary {
+      padding: .85rem 1rem;
+      cursor: pointer;
+      font-weight: 750;
+    }
+    .review-item summary:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: -3px;
+    }
+    .review-status {
+      display: block;
+      margin-top: .15rem;
+      font-size: .78rem;
+      letter-spacing: .02em;
+    }
+    .review-status.correct-text { color: var(--correct); }
+    .review-status.incorrect-text { color: var(--wrong); }
+    .review-details {
+      display: grid;
+      gap: .45rem;
+      padding: 0 1rem 1rem;
+      color: var(--muted);
+    }
+    .review-details p { margin: 0; }
+    .review-details strong { color: var(--text); }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
     [hidden] { display: none !important; }
     @keyframes shake {
@@ -242,6 +324,28 @@
         <h2 id="result-title" tabindex="-1">Mission complete!</h2>
         <p class="result-score"><span id="result-score" aria-hidden="true"></span><span id="result-score-accessible" class="sr-only"></span></p>
         <p id="result-message"></p>
+        <section class="mission-report" aria-labelledby="mission-report-title">
+          <h3 id="mission-report-title">Mission report</h3>
+          <dl>
+            <dt>Score</dt>
+            <dd id="report-score"></dd>
+            <dt>Rank</dt>
+            <dd id="report-rank"></dd>
+            <dt>Slowest question</dt>
+            <dd id="report-slowest"></dd>
+          </dl>
+          <p class="hint">Ranks: Commander ≥80%, Explorer ≥50%, Cadet &lt;50%. Time runs from question display until your answer; ties use the first question.</p>
+          <button class="action" id="copy-result" type="button" aria-describedby="copy-status">Copy result</button>
+          <p class="copy-status" id="copy-status" role="status" aria-live="polite" aria-atomic="true"></p>
+          <div class="manual-copy" id="manual-copy" hidden>
+            <label for="copy-text">Result text — select and copy manually</label>
+            <textarea id="copy-text" rows="5" readonly></textarea>
+          </div>
+        </section>
+        <section class="answer-review" id="answer-review" aria-labelledby="answer-review-title">
+          <h3 id="answer-review-title">Answer review</h3>
+          <ol class="review-list" id="review-list"></ol>
+        </section>
         <button class="action" id="restart" type="button">Play again <span aria-hidden="true">&nbsp;↻</span></button>
       </section>
     </div>
@@ -270,10 +374,19 @@
     const progress = document.getElementById("progress");
     const progressText = document.getElementById("progress-text");
     const result = document.getElementById("result");
+    const copyResult = document.getElementById("copy-result");
+    const copyStatus = document.getElementById("copy-status");
+    const manualCopy = document.getElementById("manual-copy");
+    const copyText = document.getElementById("copy-text");
     let current = 0;
     let score = 0;
     let answered = false;
     let scoreAnimation;
+    let selectedAnswers = [];
+    let questionStartedAt;
+    let answerTimes = [];
+    let reportText = "";
+    let attempt = 0;
 
     function updateStatus(completed) {
       scoreDisplay.textContent = `Score: ${score} / ${questions.length}`;
@@ -305,12 +418,15 @@
         answers.append(button);
       });
       if (focusHeading) questionHeading.focus();
+      questionStartedAt = performance.now();
     }
 
     function selectAnswer(selected) {
       if (answered) return;
       answered = true;
+      answerTimes[current] = Math.max(0, performance.now() - questionStartedAt);
       const item = questions[current];
+      selectedAnswers[current] = selected;
       const isCorrect = selected === item.correct;
       if (isCorrect) score++;
       Array.from(answers.children).forEach((button, index) => {
@@ -346,6 +462,80 @@
       scoreAnimation = requestAnimationFrame(countUp);
     }
 
+    function showAnswerReview() {
+      const reviewList = document.getElementById("review-list");
+      reviewList.replaceChildren();
+
+      questions.forEach((item, index) => {
+        const selected = selectedAnswers[index];
+        const isCorrect = selected === item.correct;
+        const listItem = document.createElement("li");
+        const details = document.createElement("details");
+        details.className = `review-item ${isCorrect ? "correct" : "incorrect"}`;
+
+        const summary = document.createElement("summary");
+        const questionText = document.createElement("span");
+        questionText.textContent = `${index + 1}. ${item.question}`;
+        const status = document.createElement("span");
+        status.className = `review-status ${isCorrect ? "correct-text" : "incorrect-text"}`;
+        status.textContent = isCorrect ? "Correct" : "Incorrect";
+        summary.append(questionText, status);
+
+        const reviewDetails = document.createElement("div");
+        reviewDetails.className = "review-details";
+
+        const chosen = document.createElement("p");
+        const chosenLabel = document.createElement("strong");
+        chosenLabel.textContent = "Your answer: ";
+        chosen.append(chosenLabel, document.createTextNode(item.answers[selected]));
+
+        const correctAnswer = document.createElement("p");
+        const correctLabel = document.createElement("strong");
+        correctLabel.textContent = "Correct answer: ";
+        correctAnswer.append(correctLabel, document.createTextNode(item.answers[item.correct]));
+
+        reviewDetails.append(chosen, correctAnswer);
+        details.append(summary, reviewDetails);
+        listItem.append(details);
+        reviewList.append(listItem);
+      });
+    }
+
+    function showMissionReport() {
+      const percentage = Math.round(score / questions.length * 100);
+      const rank = percentage >= 80 ? "Commander" : percentage >= 50 ? "Explorer" : "Cadet";
+      const slowest = answerTimes.reduce((best, time, index) => time > answerTimes[best] ? index : best, 0);
+      const slowestText = `Q${slowest + 1}: ${questions[slowest].question} (${(answerTimes[slowest] / 1000).toFixed(1)} s)`;
+      document.getElementById("report-score").textContent = `${score} / ${questions.length} (${percentage}%)`;
+      document.getElementById("report-rank").textContent = rank;
+      document.getElementById("report-slowest").textContent = slowestText;
+      reportText = `Cosmic Quest mission report\nScore: ${score}/${questions.length} (${percentage}%) — ${rank}\nSlowest: ${slowestText}`;
+      copyText.value = reportText;
+    }
+
+    copyResult.addEventListener("click", async () => {
+      const copyAttempt = attempt;
+      copyResult.disabled = true;
+      copyStatus.textContent = "Copying result…";
+      manualCopy.hidden = true;
+      try {
+        if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
+          throw new Error("Clipboard unavailable");
+        }
+        await navigator.clipboard.writeText(reportText);
+        if (copyAttempt !== attempt) return;
+        copyStatus.textContent = "Result copied.";
+      } catch {
+        if (copyAttempt !== attempt) return;
+        copyStatus.textContent = "Clipboard copying is unavailable or was blocked. Copy the selected result text below (Ctrl+C or Command+C).";
+        manualCopy.hidden = false;
+        copyText.focus();
+        copyText.select();
+      } finally {
+        if (copyAttempt === attempt) copyResult.disabled = false;
+      }
+    });
+
     next.addEventListener("click", () => {
       current++;
       if (current < questions.length) {
@@ -355,6 +545,8 @@
         result.hidden = false;
         document.getElementById("result-emoji").textContent = score >= 8 ? "🚀" : score >= 5 ? "🌟" : "🌱";
         showResultScore();
+        showAnswerReview();
+        showMissionReport();
         document.getElementById("result-message").textContent = score >= 8
           ? "Outstanding! You're a true space explorer."
           : score >= 5
@@ -366,8 +558,20 @@
 
     document.getElementById("restart").addEventListener("click", () => {
       cancelAnimationFrame(scoreAnimation);
+      attempt++;
       current = 0;
       score = 0;
+      selectedAnswers = [];
+      answerTimes = [];
+      reportText = "";
+      copyText.value = "";
+      copyStatus.textContent = "";
+      manualCopy.hidden = true;
+      copyResult.disabled = false;
+      ["report-score", "report-rank", "report-slowest"].forEach(id => {
+        document.getElementById(id).textContent = "";
+      });
+      document.getElementById("review-list").replaceChildren();
       result.hidden = true;
       quiz.hidden = false;
       updateStatus(0);
